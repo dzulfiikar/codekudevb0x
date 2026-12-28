@@ -50,6 +50,10 @@ class HostService {
     return (await hostRepository.list()).map(toHostResponse);
   }
 
+  async get(hostId: string): Promise<Host> {
+    return toHostResponse(await this.getHostRecord(hostId));
+  }
+
   findHostRecord(hostId: string) {
     return hostRepository.findById(hostId);
   }

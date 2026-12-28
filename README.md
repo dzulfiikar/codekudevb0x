@@ -110,6 +110,10 @@ The database listens on `127.0.0.1:5433`, which matches `DATABASE_URL` in `.env.
 4. **Add project.** Paste a `https://github.com/owner/repo` URL, and optionally instructions for this project (for example "use port 4100" or "run npm run db:seed after the database starts"); they go after the agent prompt. The workspace page streams the agent's messages and every command it runs, then lists the service links.
 5. **SSH in.** Copy `ssh -A <username>@<vm-ip>` from the Connect box (or use the VS Code Remote-SSH link), `cd ~/projects/<name>`, edit files or run `claude`, and watch the dev server reload. `git push` goes over SSH with your forwarded key.
 
+### MCP server for AI agents
+
+CodekuDevB0x includes an authorized Streamable HTTP MCP server at `POST /mcp` with scoped Bearer tokens managed on the Settings page. See [docs/mcp.md](docs/mcp.md) for setup, scopes, all 19 tools, 4 resources, container deployment settings, and `npm --prefix server run e2e:mcp`.
+
 ### No template yet?
 
 Workspaces are cloned from an Ubuntu 24.04 template VM (ID 9000 by default) that has no Proxmox cloud-init drive. **Prepare host** builds it for you. If the host's download from cloud-images.ubuntu.com is slow or blocked, upload the image yourself or create the template in the Proxmox shell. [docs/template-guide.md](docs/template-guide.md) covers all three options.
@@ -126,7 +130,7 @@ It adds the host, prepares the template if needed, creates a workspace with `E2E
 
 Demo repos used: `dzulfiikar/sandbox-demo` (Vite) and `dzulfiikar/notes-api` (Express). Both are private and both default to port 3000, so adding both to one workspace shows the agent picking a free port for the second.
 
-Other checks: `npm run typecheck`, `npm run lint`, `npm --prefix server run smoke:gemma` (one Gemma function-calling request with the key and model saved on the Settings page), and `npm --prefix server run smoke:claude` (runs the Claude agent with the saved credential against canned command output, so nothing runs on your machine, and writes `docs/evidence/smoke-claude-<date>.json`).
+Other checks: `npm run typecheck`, `npm run lint`, `npm --prefix server run e2e:mcp` (end-to-end MCP auth, scope, protocol, and rate-limit checks; writes `mcp-e2e-report.json`), `npm --prefix server run smoke:gemma` (one Gemma function-calling request with the key and model saved on the Settings page), and `npm --prefix server run smoke:claude` (runs the Claude agent with the saved credential against canned command output, so nothing runs on your machine, and writes `docs/evidence/smoke-claude-<date>.json`).
 
 ## Security notes
 

@@ -1,5 +1,5 @@
 import { boolean, integer, jsonb, pgTable, serial, text } from "drizzle-orm/pg-core";
-import type { AgentProvider, EventBody, HostCheck, ProjectStatus, Service, TemplateStatus, WorkspaceStatus } from "../../shared/api-types.js";
+import type { AgentProvider, EventBody, HostCheck, McpScope, ProjectStatus, Service, TemplateStatus, WorkspaceStatus } from "../../shared/api-types.js";
 
 export const hosts = pgTable("hosts", {
   id: text("id").primaryKey(),
@@ -69,4 +69,15 @@ export const settings = pgTable("settings", {
   claudePrimaryModel: text("claude_primary_model").notNull().default("opus"),
   claudeFallbackModel: text("claude_fallback_model").default("sonnet"),
   agentPrompt: text("agent_prompt"),
+});
+
+export const mcpTokens = pgTable("mcp_tokens", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  tokenHint: text("token_hint").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  scopes: jsonb("scopes").$type<McpScope[]>().notNull(),
+  expiresAt: text("expires_at"),
+  lastUsedAt: text("last_used_at"),
+  createdAt: text("created_at").notNull(),
 });

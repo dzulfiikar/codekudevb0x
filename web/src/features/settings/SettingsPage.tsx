@@ -29,9 +29,10 @@ import { StatusLabel } from "../../shared/components/StatusLabel";
 import { boxClass, boxHeaderClass, dangerButton, inputClass, primaryButton, secondaryButton, selectClass } from "../../shared/components/styles";
 import { useCopy } from "../../shared/use-copy";
 import { useResource } from "../../shared/use-resource";
+import { McpTokensBox } from "./McpTokensBox";
 import { settingsApi } from "./settings-api";
 
-const pageDescription = "Which AI runs the setup agent, its sign-in, models and prompt. Changes apply to the next project.";
+const pageDescription = "Setup agent configuration, models, prompt, and MCP access tokens. Changes apply to the next project.";
 
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; message: string } | { kind: "failed"; message: string };
 
@@ -122,6 +123,7 @@ export function SettingsPage() {
         </>
       )}
       <AgentPromptBox settings={loaded} reload={settings.reload} />
+      <McpTokensBox />
     </PageLayout>
   );
 }
