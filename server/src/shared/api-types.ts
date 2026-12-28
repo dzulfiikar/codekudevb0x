@@ -89,3 +89,49 @@ export type EventBody =
   | { type: "error"; message: string };
 
 export type Event = { id: number; workspaceId: string; projectId: string | null; at: string } & EventBody;
+
+export type EventPage = {
+  events: Event[];
+  hasMore: boolean;
+  nextAfterId: number | null;
+};
+
+export type WorkspaceCommandResult = {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  truncated: boolean;
+  timedOut: boolean;
+  workingDirectory: string;
+};
+
+export type McpScope =
+  | "hosts:read"
+  | "hosts:write"
+  | "workspaces:read"
+  | "workspaces:write"
+  | "workspaces:exec"
+  | "projects:write"
+  | "settings:read"
+  | "settings:write";
+
+export type McpToken = {
+  id: string;
+  name: string;
+  tokenHint: string;
+  scopes: McpScope[];
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+};
+
+export type CreateMcpTokenInput = {
+  name: string;
+  scopes: McpScope[];
+  expiresInDays?: number | null;
+};
+
+export type CreatedMcpToken = {
+  token: McpToken;
+  plainToken: string;
+};

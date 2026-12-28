@@ -69,5 +69,15 @@ export async function createTables() {
     ALTER TABLE settings ADD COLUMN IF NOT EXISTS claude_primary_model TEXT NOT NULL DEFAULT 'opus';
     ALTER TABLE settings ADD COLUMN IF NOT EXISTS claude_fallback_model TEXT DEFAULT 'sonnet';
     ALTER TABLE settings ADD COLUMN IF NOT EXISTS agent_prompt TEXT;
+    CREATE TABLE IF NOT EXISTS mcp_tokens (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      token_hint TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      scopes JSONB NOT NULL,
+      expires_at TEXT,
+      last_used_at TEXT,
+      created_at TEXT NOT NULL
+    );
   `);
 }

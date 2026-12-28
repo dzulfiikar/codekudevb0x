@@ -1,5 +1,7 @@
 import { Agent, fetch, FormData } from "undici";
 import { z } from "zod";
+import { InvalidInputError } from "../../shared/errors.js";
+import { findBlockedProxmoxUrlReason, safeProxmoxLookup } from "../../shared/network.js";
 import type { CommandResult } from "../../shared/shell.js";
 import { sleep } from "../../shared/sleep.js";
 
@@ -66,7 +68,8 @@ const errorBodySchema = z.object({
   message: z.string().optional(),
 });
 
-const selfSignedDispatcher = new Agent({ connect: { rejectUnauthorized: false } });
+const defaultDispatcher = new Agent({ connect: { lookup: safeProxmoxLookup } });
+const selfSignedDispatcher = new Agent({ connect: { rejectUnauthorized: false, lookup: safeProxmoxLookup } });
 
 function toApiRoot(baseUrl: string) {
   const trimmed = baseUrl.replace(/\/+$/, "");
@@ -86,6 +89,8 @@ export class ProxmoxClient {
   private readonly nodePath: string;
 
   constructor(private readonly connection: ProxmoxConnection) {
+    const reason = findBlockedProxmoxUrlReason(connection.baseUrl);
+    if (reason) throw new InvalidInputError(reason);
     this.apiRoot = toApiRoot(connection.baseUrl);
     this.nodePath = `/nodes/${encodeURIComponent(connection.node)}`;
   }
@@ -113,7 +118,8 @@ export class ProxmoxClient {
       method,
       headers,
       ...(body && { body: body instanceof FormData ? body : JSON.stringify(body) }),
-      dispatcher: this.connection.allowSelfSigned ? selfSignedDispatcher : undefined,
+      dispatcher: this.connection.allowSelfSigned ? selfSignedDispatcher : defaultDispatcher,
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMilliseconds),
     });
     const text = await response.text();

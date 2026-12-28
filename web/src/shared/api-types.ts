@@ -2,10 +2,14 @@ import type { AgentProvider, HostCheckItem } from "../../../server/src/shared/ap
 
 export type {
   AgentProvider,
+  CreatedMcpToken,
+  CreateMcpTokenInput,
   Event,
   Host,
   HostCheck,
   HostCheckItem,
+  McpScope,
+  McpToken,
   Project,
   ProjectStatus,
   Service,

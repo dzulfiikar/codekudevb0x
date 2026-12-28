@@ -2,11 +2,12 @@ import { encrypt } from "../../infrastructure/encryption.js";
 import { buildSeedIso } from "../../integrations/cloud-init/seed-iso-builder.js";
 import type { ProxmoxClient } from "../../integrations/proxmox/proxmox-client.js";
 import { workspaceRepository, type WorkspaceRecord } from "./workspace-repository.js";
-import type { Project, Workspace, WorkspaceStatus } from "../../shared/api-types.js";
+import type { Project, Workspace, WorkspaceCommandResult, WorkspaceStatus } from "../../shared/api-types.js";
 import { ConflictError, InvalidInputError, NotFoundError, toErrorMessage } from "../../shared/errors.js";
 import { quoteForShell } from "../../shared/shell.js";
 import { sleep } from "../../shared/sleep.js";
 import { hostService } from "../hosts/host-service.js";
+import { projectRepository } from "../projects/project-repository.js";
 import { projectService } from "../projects/project-service.js";
 import { eventService } from "../events/event-service.js";
 
@@ -82,6 +83,8 @@ async function waitForIp(proxmox: ProxmoxClient, vmid: number) {
 }
 
 class WorkspaceService {
+  private readonly activeCommandCounts = new Map<string, number>();
+
   async list() {
     const records = await workspaceRepository.list();
     return Promise.all(
@@ -93,6 +96,77 @@ class WorkspaceService {
     const record = await this.getRecord(workspaceId);
 
     return toWorkspaceResponse(record, await projectService.listByWorkspace(record.id));
+  }
+
+  async runCommand(
+    workspaceId: string,
+    input: {
+      command: string;
+      projectName?: string;
+      workingDirectory?: string;
+      timeoutSeconds?: number;
+      actorLabel?: string;
+    },
+  ): Promise<WorkspaceCommandResult> {
+    const workspace = await this.getRecord(workspaceId);
+    if (workspace.status !== "running" || workspace.vmid === null) {
+      throw new ConflictError("The workspace VM is not running yet");
+    }
+    if (input.projectName && input.workingDirectory) {
+      throw new InvalidInputError("Specify either projectName or workingDirectory, not both");
+    }
+    let workingDirectory = `/home/${workspace.username}`;
+    let projectId: string | null = null;
+    if (input.projectName) {
+      const project = await projectRepository.findByName(workspaceId, input.projectName);
+      if (!project) throw new NotFoundError(`Project "${input.projectName}" not found in this workspace`);
+      workingDirectory = `/home/${workspace.username}/projects/${project.name}`;
+      projectId = project.id;
+    } else if (input.workingDirectory) {
+      if (/[\0\r\n]/.test(input.workingDirectory)) throw new InvalidInputError("Working directory must be on one line without NUL characters");
+      workingDirectory = input.workingDirectory;
+    }
+    const activeCount = this.activeCommandCounts.get(workspaceId) ?? 0;
+    if (activeCount >= 2) throw new ConflictError("Too many concurrent commands running on this workspace");
+    const requestedTimeout = input.timeoutSeconds ?? 30;
+    const timeoutSeconds = Number.isInteger(requestedTimeout) ? Math.min(120, Math.max(1, requestedTimeout)) : 30;
+    const vmid = workspace.vmid;
+    this.activeCommandCounts.set(workspaceId, activeCount + 1);
+    const startedAt = Date.now();
+    try {
+      const proxmox = await hostService.getProxmoxClient(workspace.hostId);
+      const vm = await proxmox.findVm(vmid);
+      if (!vm) throw new ConflictError(`VM ${vmid} does not exist`);
+      if (vm.name !== workspace.name) {
+        throw new ConflictError(`VM ${vmid} no longer belongs to workspace "${workspace.name}"`);
+      }
+      const innerScript = `cd -- ${quoteForShell(workingDirectory)} || exit 1\n${input.command}`;
+      const result = await proxmox.runInGuest(
+        vmid,
+        ["timeout", "--kill-after=5s", `${timeoutSeconds}s`, "sudo", "-iu", workspace.username, "bash", "-lc", innerScript],
+        { timeoutMilliseconds: (timeoutSeconds + 15) * 1000 },
+      );
+      const durationSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+      const timedOut = result.exitCode === 124 || result.exitCode === 137;
+      await eventService.record(workspaceId, projectId, {
+        type: "log",
+        message: `${input.actorLabel ?? "MCP"} ran a workspace command (exit ${result.exitCode}, ${durationSeconds}s${timedOut ? ", timed out" : ""})`,
+      });
+      const maxOutputChars = 16_000;
+      const truncated = result.stdout.length > maxOutputChars || result.stderr.length > maxOutputChars;
+      return {
+        exitCode: result.exitCode,
+        stdout: result.stdout.slice(-maxOutputChars),
+        stderr: result.stderr.slice(-maxOutputChars),
+        truncated,
+        timedOut,
+        workingDirectory,
+      };
+    } finally {
+      const remaining = (this.activeCommandCounts.get(workspaceId) ?? 1) - 1;
+      if (remaining <= 0) this.activeCommandCounts.delete(workspaceId);
+      else this.activeCommandCounts.set(workspaceId, remaining);
+    }
   }
 
   async create(input: CreateWorkspaceInput) {

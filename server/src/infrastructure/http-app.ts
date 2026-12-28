@@ -3,8 +3,11 @@ import { resolve } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { hostRoutes } from "../features/hosts/host-routes.js";
+import { mcpRoutes } from "../features/mcp/mcp-routes.js";
+import { mcpTokenRoutes } from "../features/mcp/mcp-token-routes.js";
 import { settingsRoutes } from "../features/settings/settings-routes.js";
 import { workspaceRoutes } from "../features/workspaces/workspace-routes.js";
+import { config } from "./config.js";
 import { ConflictError, HostNotReadyError, InvalidInputError, NotFoundError } from "../shared/errors.js";
 
 const handleError: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
@@ -29,10 +32,13 @@ const handleError: ErrorRequestHandler = (error: unknown, _request, response, _n
 
 export function createHttpApp() {
   const app = express();
+  if (config.trustProxy !== undefined) app.set("trust proxy", config.trustProxy);
+  app.use("/mcp", mcpRoutes);
   app.use(express.json());
   app.use("/api/hosts", hostRoutes);
   app.use("/api/workspaces", workspaceRoutes);
   app.use("/api/settings", settingsRoutes);
+  app.use("/api/mcp-tokens", mcpTokenRoutes);
   app.use("/api", (_request, response) => {
     response.status(404).json({ message: "Not found" });
   });

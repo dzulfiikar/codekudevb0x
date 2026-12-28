@@ -250,3 +250,26 @@ Checks, in this order (each one is independent; a failure in one does not stop t
 | `lan-reachable` | VM network reachable from this app | TCP connect from the app to the bridge's own IP on port 8006 within 3 s (the same path VM ports and SSH take) | not reachable (fix: "Share the host's LAN over Tailscale (subnet route) and turn on 'Use Tailscale subnets' on this machine, or run the app on the same LAN.") | |
 
 UI (Hosts page): the Add host form gets a **Check host** button (secondary) next to the primary **Check and save host**. Results show as a checklist: one row per check with a status marker, label, detail and the fix when not ok. Saving with any fail is blocked, and the failing rows explain why. Each host card shows a one-line summary of its lastCheck ("Ready, checked 2 min ago" or "2 warnings") that expands to the checklist, plus a **Run checks again** button (POST /api/hosts/:id/check).
+
+## MCP server (`/mcp`)
+
+External AI agents drive the same services as the web UI over MCP, at `POST /mcp` only (stateless Streamable HTTP). `GET`/`DELETE` return `405`; batch requests are rejected with `400`. Only tools and resources the token's scopes allow are registered, so a denied scope is not discoverable.
+
+Authentication and trust boundary: scoped Bearer tokens (`ckdb_mcp_...`) are created, listed and revoked via `GET`/`POST`/`DELETE /api/mcp-tokens` and the Settings UI ("MCP access"). Only the SHA-256 hash is stored in `mcp_tokens`; the plaintext token is shown once at creation. Static Bearer tokens are the only auth — OAuth 2.1 is out of scope. The web UI and `/api/*` stay admin-only on a trusted local/admin network; expose only `/mcp` to remote agents. Host and Origin validation guards against DNS rebinding and cross-origin CSRF: loopback, private LAN/Tailscale IPs, Docker/single-label hostnames, and `*.local`/`*.internal`/`*.ts.net` (with same-origin browser requests) work out of the box in containers, while custom public domains are configured via `MCP_ALLOWED_HOSTS` (supports `*.domain` or `*`) and optional `MCP_ALLOWED_ORIGINS`. `TRUST_PROXY` configures Express trusted proxy hops when deployed behind a reverse proxy so client IPs do not share one auth-failure bucket. Proxmox URLs fetched by the server must be HTTPS with no redirects and connection-time DNS validation rejecting loopback/link-local IPs (SSRF guard); any previously saved `http://` host must be recreated with its `https://` URL.
+
+Capability and scope matrix (8 scopes, 19 tools, 4 resources: `codeku://hosts`, `codeku://workspaces`, `codeku://workspaces/{id}`, `codeku://settings`):
+
+| Scope | Capability |
+|---|---|
+| `hosts:read` | `list_hosts`, `get_host` |
+| `hosts:write` | `check_unsaved_host`, `check_host`, `test_host_connection`, `create_host`, `prepare_host`, `delete_host` |
+| `workspaces:read` | `list_workspaces`, `get_workspace`, `list_workspace_events` (paginated) |
+| `workspaces:write` | `create_workspace`, `delete_workspace` |
+| `workspaces:exec` | `run_workspace_command` — guest-admin: runs as the workspace user (who has passwordless sudo) inside running VMs; rate and concurrency limited |
+| `projects:write` | `create_project`; also required for `create_workspace` with `firstProjectRepoUrl` |
+| `settings:read` | `get_settings` (masked key hints) |
+| `settings:write` | `update_settings`, `test_gemini_api_key`, `test_claude_credential` |
+
+Write tools return minimal acknowledgements when the token lacks the matching `:read` scope (never returning raw secrets). Workspace event logging records metadata only, never command text or output. Auth failures and tool calls are written to an allowlist stdout audit log (no tokens or payloads).
+
+`npm --prefix server run e2e:mcp` exercises the endpoint end to end and writes `mcp-e2e-report.json`. See [docs/mcp.md](mcp.md) for the complete MCP tool/resource reference, client configuration examples, and deployment guide.
